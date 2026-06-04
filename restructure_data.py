@@ -3,6 +3,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 from collections import Counter
+import ast
 
 # Create output directory if it doesn't exist
 os.makedirs('_output', exist_ok=True)
@@ -105,7 +106,7 @@ else:
 
 
 # Q4: Average Salary by Industry
-print(" -> Generating Q4: Average Salary by Industry")
+print("Q4: Average Salary by Industry")
 salary_industry = data.groupby('NAICS2_NAME')[['SALARY_FROM', 'SALARY_TO']].mean().reset_index()
 salary_melted = salary_industry.melt(id_vars='NAICS2_NAME', value_vars=['SALARY_FROM', 'SALARY_TO'], 
                                       var_name='Salary_Type', value_name='Average_Salary')
@@ -121,21 +122,39 @@ plt.close()
 
 
 # Q5: Skills Distribution in Job Postings
-print(" -> Generating Q5: Top 10 Skills")
-skills_series = data['SKILLS'].dropna().str.split(',')
-all_skills = [skill.strip() for sublist in skills_series for skill in sublist]
+print("Q5: Top 10 Skills")
+# Cleanly parse the JSON strings in SKILLS_NAME into actual Python lists
+def parse_skills(x):
+    if pd.isna(x) or str(x).strip() == "":
+        return []
+    try:
+        return ast.literal_eval(x)
+    except (ValueError, SyntaxError):
+        # Fallback if there are formatting anomalies
+        return [s.strip('"[] \n') for s in str(x).split(',')]
 
-if all_skills:
-    skill_counts = Counter(all_skills).most_common(10)
-    skill_df = pd.DataFrame(skill_counts, columns=['Skill', 'Count'])
+# Apply the parsing function and flatten the lists
+all_skills = []
+for skill_list in data['SKILLS_NAME'].dropna().apply(parse_skills):
+    all_skills.extend(skill_list)
 
-    plt.figure(figsize=(10, 6))
-    sns.barplot(x='Count', y='Skill', data=skill_df)
-    plt.title('Top 10 Most Frequently Mentioned Skills')
-    plt.xlabel('Frequency')
-    plt.ylabel('Skill')
-    plt.tight_layout()
-    plt.savefig('_output/q5_top_skills.png')
-    plt.close()
+# Filter out any lingering empty strings or structural artifacts
+all_skills = [s for s in all_skills if s.strip()]
 
-print("\nSuccess! All analysis and graphs have been generated inside the '_output/' folder.")
+# Count occurrences and build the top 10 DataFrame
+skill_counts = Counter(all_skills).most_common(10)
+skill_df = pd.DataFrame(skill_counts, columns=['Skill', 'Count'])
+
+# Plot a gorgeous, human-readable horizontal bar chart
+plt.figure(figsize=(12, 6))
+sns.barplot(x='Count', y='Skill', data=skill_df, palette='Blues_r')
+plt.title('Top 10 Most Frequently Mentioned Skills')
+plt.xlabel('Frequency')
+plt.ylabel('Skill')
+plt.tight_layout()
+
+# Save over the old unreadable chart
+plt.savefig('_output/q1_job_count_by_state.png' if False else '_output/q5_top_skills.png')
+plt.close()
+
+print("Question 5 updated successfully with readable names!")
